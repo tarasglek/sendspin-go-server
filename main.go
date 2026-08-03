@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Sendspin/sendspin-go-server/internal/pipewiresink"
 	"github.com/Sendspin/sendspin-go-server/internal/server"
 	"github.com/Sendspin/sendspin-go/pkg/sendspin"
 )
@@ -25,6 +26,8 @@ var (
 	noTUI            = flag.Bool("no-tui", false, "Disable TUI, use streaming logs instead")
 	audioFile        = flag.String("audio", "", "Audio source to stream (MP3, FLAC, HTTP URL, HLS). Default: test tone")
 	rawStdin         = flag.Bool("raw-stdin", false, "Read raw 48 kHz stereo S16LE PCM from standard input")
+	pipewireSink     = flag.Bool("pipewire-sink", false, "Create a native PipeWire capture sink")
+	pipewireSinkName = flag.String("pipewire-sink-name", "sendspin_native", "Native PipeWire sink node name")
 	presentationLead = flag.Duration("presentation-lead", 500*time.Millisecond, "Audio presentation lead")
 	preferredCodec   = flag.String("preferred-codec", "", "Preferred client codec (pcm, flac, opus)")
 	discoverClients  = flag.Bool("discover-clients", false, "Enable server-initiated discovery: browse _sendspin._tcp and dial out to clients")
@@ -87,7 +90,14 @@ func main() {
 	}
 
 	var source sendspin.AudioSource
-	if *rawStdin {
+	if *pipewireSink {
+		sink, err := pipewiresink.Open(*pipewireSinkName, *presentationLead)
+		if err != nil {
+			log.Fatalf("Failed to create PipeWire sink: %v", err)
+		}
+		source = server.NewRawPCMSource(sink)
+		log.Printf("Created native PipeWire sink %q at 48000Hz/16bit/2ch with %v latency", *pipewireSinkName, *presentationLead)
+	} else if *rawStdin {
 		source = server.NewRawPCMSource(os.Stdin)
 	} else if *audioFile == "" {
 		source = sendspin.NewTestTone(sendspin.DefaultSampleRate, sendspin.DefaultChannels)

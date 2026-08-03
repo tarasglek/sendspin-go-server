@@ -10,10 +10,15 @@ import (
 // RawPCMSource reads fixed 48 kHz stereo S16LE PCM from a stream.
 type RawPCMSource struct {
 	reader io.Reader
+	closer io.Closer
 }
 
 func NewRawPCMSource(reader io.Reader) *RawPCMSource {
-	return &RawPCMSource{reader: reader}
+	source := &RawPCMSource{reader: reader}
+	if closer, ok := reader.(io.Closer); ok {
+		source.closer = closer
+	}
+	return source
 }
 
 func (s *RawPCMSource) Read(samples []int32) (int, error) {
@@ -33,4 +38,9 @@ func (s *RawPCMSource) BitDepth() int   { return 16 }
 func (s *RawPCMSource) Metadata() (string, string, string) {
 	return "PipeWire", "Sendspin Speakers", "Live PCM"
 }
-func (s *RawPCMSource) Close() error { return nil }
+func (s *RawPCMSource) Close() error {
+	if s.closer != nil {
+		return s.closer.Close()
+	}
+	return nil
+}

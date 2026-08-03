@@ -81,3 +81,19 @@ func TestRawPCMSourceReadsS16StereoBlocks(t *testing.T) {
 		t.Fatalf("format = %dHz/%dch/%dbit", source.SampleRate(), source.Channels(), source.BitDepth())
 	}
 }
+
+type closeTrackingReader struct{ closed bool }
+
+func (r *closeTrackingReader) Read([]byte) (int, error) { return 0, io.EOF }
+func (r *closeTrackingReader) Close() error             { r.closed = true; return nil }
+
+func TestRawPCMSourceClosesReader(t *testing.T) {
+	reader := &closeTrackingReader{}
+	source := NewRawPCMSource(reader)
+	if err := source.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if !reader.closed {
+		t.Fatal("reader was not closed")
+	}
+}

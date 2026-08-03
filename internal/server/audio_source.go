@@ -335,8 +335,14 @@ type HTTPMP3Source struct {
 	title      string
 }
 
+func newStreamingHTTPClient() *http.Client {
+	return &http.Client{
+		Transport: &http.Transport{ResponseHeaderTimeout: 30 * time.Second},
+	}
+}
+
 func NewHTTPMP3Source(url string) (*HTTPMP3Source, error) {
-	client := &http.Client{Timeout: 30 * time.Second}
+	client := newStreamingHTTPClient()
 	resp, err := client.Get(url)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch HTTP stream: %w", err)
@@ -365,11 +371,26 @@ func NewHTTPMP3Source(url string) (*HTTPMP3Source, error) {
 	}, nil
 }
 
+func readFull(reader io.Reader, buf []byte) (int, error) {
+	total := 0
+	for total < len(buf) {
+		n, err := reader.Read(buf[total:])
+		total += n
+		if err != nil {
+			return total, err
+		}
+		if n == 0 {
+			return total, io.ErrNoProgress
+		}
+	}
+	return total, nil
+}
+
 func (s *HTTPMP3Source) Read(samples []int32) (int, error) {
 	numBytes := len(samples) * 2 // int16 = 2 bytes
 	buf := make([]byte, numBytes)
 
-	n, err := s.decoder.Read(buf)
+	n, err := readFull(s.decoder, buf)
 	if err != nil {
 		return 0, err // Don't loop HTTP streams, just end on EOF
 	}

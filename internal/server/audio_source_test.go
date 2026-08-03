@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"io"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 )
@@ -57,5 +58,26 @@ func TestStreamingHTTPClientDoesNotExpireResponseBody(t *testing.T) {
 	}
 	if transport.ResponseHeaderTimeout != 30*time.Second {
 		t.Fatalf("response header timeout = %v, want 30s", transport.ResponseHeaderTimeout)
+	}
+}
+
+func TestRawPCMSourceReadsS16StereoBlocks(t *testing.T) {
+	pcm := []byte{0x00, 0x80, 0xff, 0x7f, 0x34, 0x12, 0xcc, 0xed}
+	source := NewRawPCMSource(&shortReader{reader: bytes.NewReader(pcm), limit: 3})
+	got := make([]int32, 4)
+
+	n, err := source.Read(got)
+	if err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+	if n != len(got) {
+		t.Fatalf("Read returned %d samples, want %d", n, len(got))
+	}
+	want := []int32{-32768, 32767, 0x1234, -0x1234}
+	if !slices.Equal(got, want) {
+		t.Fatalf("samples = %v, want %v", got, want)
+	}
+	if source.SampleRate() != 48000 || source.Channels() != 2 || source.BitDepth() != 16 {
+		t.Fatalf("format = %dHz/%dch/%dbit", source.SampleRate(), source.Channels(), source.BitDepth())
 	}
 }

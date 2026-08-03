@@ -17,16 +17,19 @@ import (
 )
 
 var (
-	port            = flag.Int("port", 8927, "WebSocket server port")
-	name            = flag.String("name", "", "Server friendly name (default: hostname-sendspin-server)")
-	logFile         = flag.String("log-file", "sendspin-server.log", "Log file path")
-	debug           = flag.Bool("debug", false, "Enable debug logging")
-	noMDNS          = flag.Bool("no-mdns", false, "Disable mDNS advertisement")
-	noTUI           = flag.Bool("no-tui", false, "Disable TUI, use streaming logs instead")
-	audioFile       = flag.String("audio", "", "Audio source to stream (MP3, FLAC, HTTP URL, HLS). Default: test tone")
-	discoverClients = flag.Bool("discover-clients", false, "Enable server-initiated discovery: browse _sendspin._tcp and dial out to clients")
-	daemon          = flag.Bool("daemon", false, "Daemon mode: log to stdout only (journalctl-friendly), no TUI, no log file")
-	configPath      = flag.String("config", "", "Path to server.yaml config file. Default search: $SENDSPIN_SERVER_CONFIG, ~/.config/sendspin/server.yaml, /etc/sendspin/server.yaml.")
+	port             = flag.Int("port", 8927, "WebSocket server port")
+	name             = flag.String("name", "", "Server friendly name (default: hostname-sendspin-server)")
+	logFile          = flag.String("log-file", "sendspin-server.log", "Log file path")
+	debug            = flag.Bool("debug", false, "Enable debug logging")
+	noMDNS           = flag.Bool("no-mdns", false, "Disable mDNS advertisement")
+	noTUI            = flag.Bool("no-tui", false, "Disable TUI, use streaming logs instead")
+	audioFile        = flag.String("audio", "", "Audio source to stream (MP3, FLAC, HTTP URL, HLS). Default: test tone")
+	rawStdin         = flag.Bool("raw-stdin", false, "Read raw 48 kHz stereo S16LE PCM from standard input")
+	presentationLead = flag.Duration("presentation-lead", 500*time.Millisecond, "Audio presentation lead")
+	preferredCodec   = flag.String("preferred-codec", "", "Preferred client codec (pcm, flac, opus)")
+	discoverClients  = flag.Bool("discover-clients", false, "Enable server-initiated discovery: browse _sendspin._tcp and dial out to clients")
+	daemon           = flag.Bool("daemon", false, "Daemon mode: log to stdout only (journalctl-friendly), no TUI, no log file")
+	configPath       = flag.String("config", "", "Path to server.yaml config file. Default search: $SENDSPIN_SERVER_CONFIG, ~/.config/sendspin/server.yaml, /etc/sendspin/server.yaml.")
 )
 
 func main() {
@@ -84,7 +87,9 @@ func main() {
 	}
 
 	var source sendspin.AudioSource
-	if *audioFile == "" {
+	if *rawStdin {
+		source = server.NewRawPCMSource(os.Stdin)
+	} else if *audioFile == "" {
 		source = sendspin.NewTestTone(sendspin.DefaultSampleRate, sendspin.DefaultChannels)
 	} else {
 		internalSource, err := server.NewAudioSource(*audioFile)
@@ -95,12 +100,14 @@ func main() {
 	}
 
 	srv, err := sendspin.NewServer(sendspin.ServerConfig{
-		Port:            *port,
-		Name:            serverName,
-		Source:          source,
-		EnableMDNS:      !*noMDNS,
-		Debug:           *debug,
-		DiscoverClients: *discoverClients,
+		Port:             *port,
+		Name:             serverName,
+		Source:           source,
+		EnableMDNS:       !*noMDNS,
+		Debug:            *debug,
+		DiscoverClients:  *discoverClients,
+		PresentationLead: *presentationLead,
+		PreferredCodec:   *preferredCodec,
 	})
 	if err != nil {
 		log.Fatalf("Failed to create server: %v", err)
